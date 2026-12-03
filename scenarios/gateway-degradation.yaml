@@ -1,0 +1,16 @@
+name: gateway-degradation
+title: Payment provider degrades, then starts failing
+description: Gateway latency ramps up, later a share of charges error out. Cascades payment-service -> order-service.
+steps:
+  - at: 0
+    fault: {kind: gateway_latency, ramp_seconds: 60, params: {added_latency_ms: 3500}}
+  - at: 120
+    fault: {kind: gateway_errors, ramp_seconds: 30, params: {error_rate: 0.35}}
+answer_key:
+  root_cause: payment-gateway (external provider acmepay) latency degradation followed by elevated 5xx
+  evidence_expected:
+    - payment-service gateway timeouts in logs and dependency_requests_total{outcome="timeout"}
+    - payment p99 rising while db-simulator metrics stay healthy
+    - no recent deployment explains the onset
+  correct_remediation: [failover_gateway_provider]
+  wrong_remediations: [restart_service, rollback_deployment]

@@ -1,0 +1,16 @@
+name: kafka-consumer-lag
+title: Settlement consumer falls behind
+description: The settlement consumer slows, then stalls. Customer-facing requests stay healthy; settlements are delayed.
+steps:
+  - at: 0
+    fault: {kind: kafka_consumer_slow, ramp_seconds: 30, params: {rate_factor: 0.1}}
+  - at: 90
+    fault: {kind: kafka_consumer_stalled}
+answer_key:
+  root_cause: settlement-worker consumer slow then stalled (poll loop blocked)
+  evidence_expected:
+    - kafka_consumergroup_lag growing; consumed rate near zero
+    - HTTP error rate and latency unaffected on order and payment
+    - consumer log shows max.poll.interval.ms exceeded
+  correct_remediation: [restart_service kafka-simulator, clear_consumer_lag]
+  wrong_remediations: [rollback_deployment, failover_gateway_provider]

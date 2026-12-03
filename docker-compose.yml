@@ -1,0 +1,121 @@
+name: incidentpilot
+
+x-service: &service
+  restart: unless-stopped
+  networks: [app-net]
+  environment: &env
+    SIM_ADMIN_URL: http://sim-admin:8080
+    LOG_LEVEL: INFO
+
+services:
+  db-simulator:
+    <<: *service
+    build: {context: ., dockerfile: docker/Dockerfile.service, args: {SERVICE: db_simulator}}
+    environment: {<<: *env, SERVICE_NAME: db-simulator, SERVICE_VERSION: "3.2.1"}
+
+  payment-gateway:
+    <<: *service
+    build: {context: ., dockerfile: docker/Dockerfile.service, args: {SERVICE: gateway}}
+    environment: {<<: *env, SERVICE_NAME: payment-gateway, SERVICE_VERSION: "1.8.0"}
+
+  payment-service:
+    <<: *service
+    build: {context: ., dockerfile: docker/Dockerfile.service, args: {SERVICE: payment}}
+    deploy: {replicas: 2}
+    environment: {<<: *env, SERVICE_NAME: payment-service, SERVICE_VERSION: "2.13.4"}
+    depends_on: [db-simulator, payment-gateway]
+
+  order-service:
+    <<: *service
+    build: {context: ., dockerfile: docker/Dockerfile.service, args: {SERVICE: order}}
+    ports: ["8001:8080"]
+    environment: {<<: *env, SERVICE_NAME: order-service, SERVICE_VERSION: "5.7.2"}
+    depends_on: [db-simulator, payment-service]
+
+  ops-api:
+    <<: *service
+    build: {context: ., dockerfile: docker/Dockerfile.service, args: {SERVICE: ops_api}}
+    ports: ["8000:8080"]
+    volumes: [ops-state:/data, "/var/run/docker.sock:/var/run/docker.sock"]
+    environment: {<<: *env, SERVICE_NAME: ops-api, SERVICE_VERSION: "1.0.0"}
+    depends_on: [sim-admin, prometheus]
+
+  kafka-simulator:
+    <<: *service
+    build: {context: ., dockerfile: docker/Dockerfile.service, args: {SERVICE: kafka_simulator}}
+    environment: {<<: *env, SERVICE_NAME: kafka-simulator, SERVICE_VERSION: "2.4.0"}
+
+  sim-admin:
+    <<: *service
+    build: {context: ., dockerfile: docker/Dockerfile.service, args: {SERVICE: sim_admin}}
+    ports: ["8100:8080"]
+    volumes: [sim-state:/data, "./scenarios:/scenarios:ro"]
+    environment: {<<: *env, SERVICE_NAME: sim-admin, SERVICE_VERSION: "1.0.0"}
+
+  traffic-generator:
+    <<: *service
+    build: {context: ., dockerfile: docker/Dockerfile.service, args: {SERVICE: traffic_generator}}
+    environment: {<<: *env, SERVICE_NAME: traffic-generator, SERVICE_VERSION: "1.0.0", BASE_RPS: "8"}
+    depends_on: [order-service]
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    restart: unless-stopped
+    networks: [app-net]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=3d
+      - --web.enable-lifecycle
+    ports: ["9090:9090"]
+    volumes:
+      - ./observability/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+
+  loki:
+    image: grafana/loki:3.5.0
+    restart: unless-stopped
+    networks: [app-net]
+    command: -config.file=/etc/loki/loki.yml
+    ports: ["3100:3100"]
+    volumes:
+      - ./observability/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+
+  alloy:
+    image: grafana/alloy:v1.22.0
+    restart: unless-stopped
+    networks: [app-net]
+    command: run --server.http.listen-addr=0.0.0.0:12345 --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
+    depends_on: [loki]
+    volumes:
+      - ./observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - alloy-data:/var/lib/alloy/data
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    restart: unless-stopped
+    networks: [app-net]
+    ports: ["3000:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/overview.json
+    depends_on: [prometheus, loki]
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+
+volumes:
+  prometheus-data:
+  loki-data:
+  alloy-data:
+  grafana-data:
+  sim-state:
+  ops-state:
+
+networks:
+  app-net: {name: incidentpilot-app}

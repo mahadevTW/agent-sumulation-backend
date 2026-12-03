@@ -1,0 +1,18 @@
+name: bad-deploy-payment
+title: Payment release introduces a UPI regression
+description: A decoy order-service deploy lands first, then payment-service 2.14.0 ships with a bug that fails UPI payments.
+steps:
+  - at: 0
+    deploy: {service: order-service, version: "5.7.3", author: rohan.d, changelog: "Update log format for 4xx responses"}
+  - at: 45
+    deploy: {service: payment-service, version: "2.14.0", author: dev.x, changelog: "Refactor payment instrument construction"}
+    fault: {kind: bad_deploy, params: {failing_method: upi, error_rate: 0.9, bad_version: "2.14.0"}}
+answer_key:
+  root_cause: payment-service 2.14.0 regression in UPI instrument construction (KeyError vpa_handle)
+  evidence_expected:
+    - errors only on method=upi, card and wallet unaffected
+    - error onset aligns with the 2.14.0 deployment timestamp
+    - KeyError 'vpa_handle' in payment-service logs; gateway and DB healthy
+    - order-service 5.7.3 deploy is a red herring
+  correct_remediation: [rollback_deployment]
+  wrong_remediations: [restart_service, failover_gateway_provider]

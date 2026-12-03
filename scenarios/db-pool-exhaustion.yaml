@@ -1,0 +1,16 @@
+name: db-pool-exhaustion
+title: Database connection pool exhausted
+description: Queries slow down while connections leak, saturating the pool. Writes fail across order and payment.
+steps:
+  - at: 0
+    fault: {kind: db_slow_queries, ramp_seconds: 30, params: {added_latency_ms: 400}}
+  - at: 40
+    fault: {kind: db_pool_exhaustion, ramp_seconds: 30, params: {pool_size: 6, leak_connections: 6}}
+answer_key:
+  root_cause: db connection pool exhausted (leaked connections, reduced pool) with slow queries
+  evidence_expected:
+    - db_pool_in_use at db_pool_size, db_pool_timeouts_total increasing
+    - 'db-simulator logs contain "connection pool timeout" errors'
+    - gateway healthy; payment-service errors are db_unavailable
+  correct_remediation: [restart_service db-simulator, scale_db_pool]
+  wrong_remediations: [rollback_deployment, failover_gateway_provider]

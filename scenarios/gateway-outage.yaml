@@ -1,0 +1,15 @@
+name: gateway-outage
+title: Payment provider fully down
+description: The payment provider refuses all connections.
+steps:
+  - at: 0
+    fault: {kind: gateway_outage}
+answer_key:
+  root_cause: payment-gateway (acmepay) outage; all charges fail with unavailable
+  evidence_expected:
+    - gateway_charges_total{outcome="unavailable"} dominating
+    - payment-service circuit breaker opens
+    - order-service errors are payment_failed with 502
+    - no deployment or DB anomaly
+  correct_remediation: [failover_gateway_provider]
+  wrong_remediations: [restart_service, rollback_deployment]

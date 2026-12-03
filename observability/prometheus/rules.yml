@@ -1,0 +1,40 @@
+groups:
+  - name: incidentpilot-alerts
+    rules:
+      - alert: HighErrorRate
+        expr: |
+          sum by (service) (rate(http_requests_total{status=~"5.."}[1m]))
+            / sum by (service) (rate(http_requests_total[1m])) > 0.05
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.service }} 5xx error rate above 5%"
+
+      - alert: HighP99Latency
+        expr: |
+          histogram_quantile(0.99, sum by (service, le) (rate(http_request_duration_seconds_bucket[1m]))) > 2
+        for: 30s
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.service }} p99 latency above 2s"
+
+      - alert: ServiceDown
+        expr: up == 0
+        for: 15s
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.job }} instance {{ $labels.instance }} is down"
+
+      - alert: DBPoolSaturation
+        expr: db_pool_in_use / db_pool_size > 0.9
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: "Database connection pool above 90% utilisation"
+
+      - alert: KafkaConsumerLagHigh
+        expr: sum by (group, topic) (kafka_consumergroup_lag) > 300
+        for: 30s
+        labels: {severity: warning}
+        annotations:
+          summary: "Consumer group {{ $labels.group }} lagging on {{ $labels.topic }}"

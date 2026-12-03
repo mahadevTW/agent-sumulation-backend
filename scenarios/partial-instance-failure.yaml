@@ -1,0 +1,14 @@
+name: partial-instance-failure
+title: One payment-service replica misbehaving
+description: Replica 1 of payment-service returns 500s for most requests while replica 2 is healthy.
+steps:
+  - at: 0
+    fault: {kind: instance_failure, target: "payment-service/1", ramp_seconds: 20, params: {error_rate: 0.7}}
+answer_key:
+  root_cause: a single payment-service replica is unhealthy (errors isolated to one instance label)
+  evidence_expected:
+    - 5xx concentrated on one instance label; the other replica clean
+    - aggregate error rate roughly half the bad replica's rate
+    - no recent deployment; dependencies healthy
+  correct_remediation: [restart_service payment-service]
+  wrong_remediations: [rollback_deployment, failover_gateway_provider]
