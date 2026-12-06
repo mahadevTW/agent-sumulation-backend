@@ -23,6 +23,16 @@ docker compose up -d          # or: make up
 
 Traffic starts automatically (about 8 req/s with a gentle sine-wave swing).
 
+## Debugging agent
+
+A minimal OpenAI-based agent that investigates incidents with Prometheus, Loki and ops-api lives in [agent/](agent/README.md), with an eval that runs it against each scenario.
+
+```bash
+./venv/bin/pip install -r agent/requirements.txt && cp .env.example .env   # add OPENAI_API_KEY
+./venv/bin/python agent/agent.py          # ask it about an issue
+./venv/bin/python agent/eval.py           # score it against the scenarios
+```
+
 ## Architecture
 
 ```mermaid

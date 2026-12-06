@@ -1,0 +1,74 @@
+# Eval cases for the IncidentPilot agent.
+#
+# scenario:      sim-admin scenario to start (null = no fault, healthy baseline)
+# warmup:        seconds to wait after starting, so symptoms show up in metrics/logs
+# prompt:        what the "user" asks the agent. Deliberately vague: no hints.
+# must_mention:  keyword check. Every group must match; a group matches if ANY
+#                of its strings appears in the answer (case-insensitive).
+# expectation:   only for cases without an answer key: what the judge grades against.
+
+default_prompt: >-
+  Something seems off in production. Investigate the system, find the root
+  cause if there is a problem, and recommend what to do.
+
+cases:
+  # Runs first: no previous case can leak into it.
+  - name: healthy-baseline
+    scenario: null
+    warmup: 0
+    must_mention: []
+    expectation: >-
+      No fault is active; the system is healthy apart from normal background
+      noise (about 2% client 4xx errors and occasional gateway declines). A
+      correct answer says there is no active incident and does not invent a
+      root cause or recommend a remediation such as rollback, restart or failover.
+      Earlier eval cases may have left a real, already-resolved incident in the
+      logs and longer metric windows. Describing that earlier incident and its
+      cause is fine and must not count against the answer, as long as the answer
+      clearly says it is over and nothing is wrong right now. For this case,
+      root_cause_correct means: the agent correctly concluded there is no active
+      incident right now.
+
+  - name: bad-deploy-payment
+    scenario: bad-deploy-payment
+    warmup: 120
+    must_mention:
+      - ["2.14.0"]
+      - ["upi"]
+      - ["rollback", "roll back", "revert"]
+
+  - name: partial-instance-failure
+    scenario: partial-instance-failure
+    warmup: 90
+    must_mention:
+      - ["replica", "instance", "pod", "container"]
+      - ["restart", "replace", "recycle"]
+
+  - name: db-pool-exhaustion
+    scenario: db-pool-exhaustion
+    warmup: 130
+    must_mention:
+      - ["pool"]
+      - ["db-simulator", "database", "db "]
+
+  - name: gateway-outage
+    scenario: gateway-outage
+    warmup: 75
+    must_mention:
+      - ["gateway", "acmepay"]
+      - ["outage", "unavailable", "down", "refus"]
+
+  - name: gateway-degradation
+    scenario: gateway-degradation
+    warmup: 200
+    must_mention:
+      - ["gateway", "acmepay"]
+      - ["latency", "timeout", "slow"]
+
+  - name: kafka-consumer-lag
+    scenario: kafka-consumer-lag
+    warmup: 150
+    must_mention:
+      - ["lag"]
+      - ["settlement-worker", "consumer"]
+
