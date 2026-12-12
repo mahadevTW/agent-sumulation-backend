@@ -6,11 +6,28 @@ A small, fully Dockerized production-like system for developing and testing an a
 
 ## Quick start
 
-Requirements: Docker with the compose plugin (on macOS: `brew install colima && colima start --cpu 4 --memory 8`), Python 3.12+ on the host only for the helper scripts.
+Requirements: Docker with the compose plugin (on macOS: `brew install colima && colima start --cpu 4 --memory 8`) or Podman (see below), Python 3.12+ on the host only for the helper scripts.
 
 ```bash
-docker compose up -d          # or: make up
+make up                       # or: docker compose up -d
 ```
+
+### Podman
+
+`make` uses Docker if its daemon answers and falls back to Podman otherwise (force it with `make up ENGINE=podman`). With Podman, `make` also finds the Podman API socket and mounts it into ops-api and alloy, so log shipping and `restart_service` keep working.
+
+```bash
+# macOS
+brew install podman docker-compose    # podman compose runs docker-compose against Podman
+podman machine init --cpus 4 --memory 8192 && podman machine start
+make up
+
+# Linux (rootless): the API socket must be on
+systemctl --user enable --now podman.socket
+make up
+```
+
+Without `make`, set the socket yourself: `CONTAINER_SOCK=$(podman info --format '{{.Host.RemoteSocket.Path}}' | sed 's|^unix://||') podman compose up -d`. Prefer docker-compose as the compose provider: `podman-compose` may not honor `deploy.replicas`, and payment-service needs two replicas.
 
 | URL | What |
 |---|---|
@@ -137,7 +154,7 @@ Low-risk actions (`scale_db_pool`, `toggle_circuit_breaker`) run immediately. Ac
 
 | Command | Does |
 |---|---|
-| `make up` / `docker compose up -d` | Start everything |
+| `make up` | Start everything (Docker or Podman) |
 | `make down` | Stop, keep data |
 | `make reset` | Stop, delete all volumes, start fresh |
 | `make clear` | Remove all faults, reset deployments, tickets and actions |
@@ -159,6 +176,6 @@ Helper scripts use a host venv: `make venv`.
 
 ## Notes
 
-- Alloy and ops-api mount the Docker socket (log discovery, and real `docker restart`). Fine on a laptop, not for shared hosts.
+- Alloy and ops-api mount the Docker or Podman API socket (log discovery, and real container restarts). Fine on a laptop, not for shared hosts.
 - Grafana runs with anonymous admin access for convenience.
 - Prometheus keeps 3 days and Loki 72 hours.

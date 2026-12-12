@@ -1,8 +1,16 @@
 name: incidentpilot
 
-x-service: &service
+# Docker and Podman: the engine API socket is mounted into ops-api and alloy.
+# Docker uses the default; for Podman, `make up` sets CONTAINER_SOCK (see README).
+# label=disable lets containers read bind mounts and the socket under SELinux
+# (Podman machine, Fedora); it does nothing where SELinux is off.
+x-common: &common
   restart: unless-stopped
   networks: [app-net]
+  security_opt: [label=disable]
+
+x-service: &service
+  <<: *common
   environment: &env
     SIM_ADMIN_URL: http://sim-admin:8080
     LOG_LEVEL: INFO
@@ -36,7 +44,7 @@ services:
     <<: *service
     build: {context: ., dockerfile: docker/Dockerfile.service, args: {SERVICE: ops_api}}
     ports: ["8000:8080"]
-    volumes: [ops-state:/data, "/var/run/docker.sock:/var/run/docker.sock"]
+    volumes: [ops-state:/data, "${CONTAINER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock"]
     environment: {<<: *env, SERVICE_NAME: ops-api, SERVICE_VERSION: "1.0.0"}
     depends_on: [sim-admin, prometheus]
 
@@ -59,9 +67,8 @@ services:
     depends_on: [order-service]
 
   prometheus:
-    image: prom/prometheus:v3.16.0
-    restart: unless-stopped
-    networks: [app-net]
+    image: docker.io/prom/prometheus:v3.16.0
+    <<: *common
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -73,9 +80,8 @@ services:
       - prometheus-data:/prometheus
 
   loki:
-    image: grafana/loki:3.5.0
-    restart: unless-stopped
-    networks: [app-net]
+    image: docker.io/grafana/loki:3.5.0
+    <<: *common
     command: -config.file=/etc/loki/loki.yml
     ports: ["3100:3100"]
     volumes:
@@ -83,20 +89,18 @@ services:
       - loki-data:/loki
 
   alloy:
-    image: grafana/alloy:v1.22.0
-    restart: unless-stopped
-    networks: [app-net]
+    image: docker.io/grafana/alloy:v1.22.0
+    <<: *common
     command: run --server.http.listen-addr=0.0.0.0:12345 --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
     depends_on: [loki]
     volumes:
       - ./observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
-      - /var/run/docker.sock:/var/run/docker.sock
+      - ${CONTAINER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock
       - alloy-data:/var/lib/alloy/data
 
   grafana:
-    image: grafana/grafana:13.3.2
-    restart: unless-stopped
-    networks: [app-net]
+    image: docker.io/grafana/grafana:13.3.2
+    <<: *common
     ports: ["3000:3000"]
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "true"

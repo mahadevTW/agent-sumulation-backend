@@ -15,7 +15,7 @@ discovery.relabel "containers" {
   }
   rule {
     source_labels = ["__meta_docker_container_name"]
-    regex         = "/(.*)"
+    regex         = "/?(.*)"
     target_label  = "container"
   }
 }
